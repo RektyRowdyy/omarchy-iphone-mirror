@@ -54,6 +54,8 @@ class DirectPlayer:
             # Do not discard the first keyframe during probing.
             '--demuxer-lavf-o=fflags=+flush_packets,framerate=60',
             '--vd-lavc-threads=1', '--interpolation=no',
+            # NVIDIA's Vulkan driver and MPV both claim the Wayland color surface.
+            '--target-colorspace-hint=no',
             '--input-default-bindings=no', '--input-terminal=no',
             '--no-terminal', '--msg-level=all=warn', '-',
         ], stdin=subprocess.PIPE, bufsize=0)
