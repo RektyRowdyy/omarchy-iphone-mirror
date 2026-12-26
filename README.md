@@ -10,7 +10,7 @@ Tested with an iPhone 18 Pro Max on iOS 27.3 and an Intel + NVIDIA PC.
 
 - Live iPhone screen over USB, or over Wi-Fi when no cable is connected
 - Tap, drag and scroll with your mouse, and type with your keyboard
-- Drag up from the bottom to go Home
+- Drag up from the bottom to go Home, or drag up and hold for the app switcher
 - Paste text from your PC with Ctrl + V
 - A window shaped like your phone that turns when the phone does
 - Optional Home and Search buttons
