@@ -13,7 +13,10 @@ import subprocess
 import sys
 import time
 import tempfile
+import threading
 from typing import Any
+
+from spinner import STEP_SECONDS, spinner_command
 
 SERVICE = "iphone-mirror.service"
 LEGACY_SERVICE = "iphone-usb-mirror.service"
@@ -189,6 +192,17 @@ def write_launch_request(connection='auto',serial=None):
     finally:
         Path(path).unlink(missing_ok=True)
 
+def _spin(client, replies, stop) -> None:
+    """Animate the closing window until it closes or the wait ends."""
+    step = 0
+    with contextlib.suppress(OSError, ValueError):
+        while not stop.wait(STEP_SECONDS):
+            step += 1
+            client.sendall((json.dumps({'command': spinner_command(step)})+'\n').encode())
+            if not replies.readline():
+                return
+
+
 @contextlib.contextmanager
 def closing_window():
     """Temporary feedback while the previous viewer releases its phone session."""
@@ -205,6 +219,7 @@ def closing_window():
             process = subprocess.Popen([
                 'mpv', '--no-config', '--idle=yes', '--force-window=immediate',
                 '--title=iPhone — Mirror', '--geometry=400x870', '--osc=no',
+                '--wayland-app-id=iphone-mirror',
                 '--no-audio', '--no-terminal', '--input-default-bindings=no',
                 '--input-builtin-bindings=no', '--input-ipc-server='+ipc,
             ], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -232,8 +247,7 @@ def closing_window():
                 commands = (
                     ['define-section', 'closing-window', 'CLOSE_WIN quit', 'force'],
                     ['enable-section', 'closing-window', 'exclusive'],
-                    ['osd-overlay', 62, 'ass-events',
-                     r'{\an5\pos(200,435)\fs18\bord1}Closing previous connection...', 400, 870],
+                    spinner_command(0),
                 )
                 try:
                     for request_id, command in enumerate(commands, 1):
@@ -249,7 +263,14 @@ def closing_window():
                                 break
                 except (OSError, ValueError) as error:
                     raise CliError('Could not show the closing window') from error
-                yield process
+                stop_spinner = threading.Event()
+                spinner = threading.Thread(target=_spin, args=(client, replies, stop_spinner), daemon=True)
+                spinner.start()
+                try:
+                    yield process
+                finally:
+                    stop_spinner.set()
+                    spinner.join(2)
         finally:
             if process.poll() is None:
                 process.terminate()

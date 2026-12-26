@@ -74,7 +74,15 @@ def swapped_geometry(width, height, landscape):
     return None
 
 
+def set_toolbar_visible(visible):
+    """Hide the toolbar by giving it no height, before the window opens."""
+    global TOOLBAR_HEIGHT_PX
+    TOOLBAR_HEIGHT_PX = 68 if visible else 0
+
+
 def toolbar_ratio_for(height):
+    if not TOOLBAR_HEIGHT_PX:
+        return 0.0
     try:
         height = float(height)
     except (TypeError, ValueError):

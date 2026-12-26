@@ -16,7 +16,9 @@ import time
 import uuid
 
 from lifecycle import AlreadyRunning, Runtime, close_session, connect_service
-from usb_input import InputBridge
+from orientation import set_toolbar_visible, toolbar_ratio_for
+from spinner import STEP_SECONDS, spinner_command
+from usb_input import InputBridge, load_ui
 
 log = logging.getLogger('iphone-mirror')
 CONNECT_TIMEOUT = 30
@@ -29,6 +31,8 @@ IMAGE_FAILURE_MESSAGES = {
 }
 
 class DirectPlayer:
+    _spinner_task = None
+
     def __init__(self, vps=None, sps=None, pps=None, *, ipc_path, on_stop, on_ready,
                  on_frame=None, on_decode_error=None):
         self.ipc_path = str(ipc_path)
@@ -42,10 +46,11 @@ class DirectPlayer:
             'mpv', '--no-config', '--profile=low-latency',
             '--force-window=immediate', '--idle=yes', '--keep-open=yes',
             '--title=iPhone — Mirror', '--geometry=400x870',
+            '--wayland-app-id=iphone-mirror',
             # Portrait default; InputBridge follows the phone and may swap this.
             '--input-ipc-server='+str(ipc_path), '--osc=no',
             '--cursor-autohide=no', '--input-vo-keyboard=yes',
-            '--video-margin-ratio-bottom=0.08',
+            f'--video-margin-ratio-bottom={toolbar_ratio_for(870)}',
             '--input-cursor=yes', '--window-dragging=no',
             '--input-builtin-dragging=no', '--input-builtin-bindings=no',
             '--load-scripts=no', '--no-audio', '--untimed', '--cache=no',
@@ -72,7 +77,27 @@ class DirectPlayer:
         self.feed(b''.join(b'\x00\x00\x00\x01'+n for n in (vps,sps,pps)))
         return self
 
+    async def stop_spinner(self):
+        task, self._spinner_task = self._spinner_task, None
+        if task is not None:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+
+    async def spin(self, reader, writer):
+        """Animate until cancelled. Only status() may use this client otherwise."""
+        step = 0
+        with contextlib.suppress(OSError):  # The player closed.
+            while True:
+                await asyncio.sleep(STEP_SECONDS)
+                step += 1
+                writer.write((json.dumps({'command': spinner_command(step), 'request_id': 100})+'\n').encode())
+                await writer.drain()
+                if not await reader.readline():
+                    return
+
     async def status(self, text, *, ended=False):
+        """Show a spinner while working, or the text of a final message."""
+        await self.stop_spinner()
         first_status = self._status_writer is None
         if self._status_writer is None:
             for _ in range(100):
@@ -93,14 +118,15 @@ class DirectPlayer:
                 # sets and a keyframe to this same player and window.
                 commands += [['disable-section', 'usb-input'], ['osd-overlay', 61, 'none', '']]
             # A persistent overlay survives MPV's transition to idle mode.
-            if text:
+            if text and not ended:
+                commands.append(spinner_command(0))
+            elif text:
                 ass = (r'{\an7\pos(0,0)\bord0\1c&H000000&\p1}'
                        r'm 0 0 l 400 0 400 870 0 870{\p0}' + '\n' +
                        r'{\an5\pos(200,435)\fs18\bord1\1c&HFFFFFF&}' + text.replace('\n', r'\N'))
-                if ended:
-                    ass += ('\n' + r'{\an7\pos(0,0)\bord0\1c&H555555&\p1}'
-                            r'm 90 520 l 310 520 310 580 90 580{\p0}' + '\n' +
-                            r'{\an5\pos(200,550)\fs18\bord0\1c&HFFFFFF&}Retry Connection')
+                ass += ('\n' + r'{\an7\pos(0,0)\bord0\1c&H555555&\p1}'
+                        r'm 90 520 l 310 520 310 580 90 580{\p0}' + '\n' +
+                        r'{\an5\pos(200,550)\fs18\bord0\1c&HFFFFFF&}Retry Connection')
                 commands.append(['osd-overlay', 62, 'ass-events', ass, 400, 870])
             else:
                 commands.append(['osd-overlay', 62, 'none', ''])
@@ -119,6 +145,8 @@ class DirectPlayer:
                             break
             if first_status:
                 await self.set_initial_size()
+            if text and not ended:
+                self._spinner_task = asyncio.create_task(self.spin(reader, writer))
         except BaseException:
             writer.close()
             self._status_reader = self._status_writer = None
@@ -244,6 +272,9 @@ class DirectPlayer:
                 self.on_stop(None if self.player.poll() == 0 else 'player-pipe-failed')
 
     def close(self):
+        if self._spinner_task is not None:
+            self._spinner_task.cancel()
+            self._spinner_task = None
         if self._status_writer is not None:
             self._status_writer.close()
             self._status_reader = self._status_writer = None
@@ -624,6 +655,7 @@ async def async_main(runtime, serial, connection='auto'):
     return 1 if app.error else 0
 
 def main():
+    set_toolbar_visible(load_ui()['toolbar'])
     parser = argparse.ArgumentParser(description='On-demand iPhone mirror')
     parser.add_argument('--serial', help='Select a paired iPhone')
     parser.add_argument('--connection',choices=('usb','wifi','auto'),default='auto')

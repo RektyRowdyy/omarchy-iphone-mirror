@@ -61,7 +61,7 @@ async def clipboard_text():
 
 
 def load_ui():
-    defaults = {'button_spacing': 64.0, 'icon_size': 28.0}
+    defaults = {'button_spacing': 64.0, 'icon_size': 28.0, 'toolbar': True}
     path = Path(os.environ.get('XDG_CONFIG_HOME', str(Path.home()/'.config'))) / 'iphone-mirror/ui.json'
     try:
         values = json.loads(path.read_text())
@@ -69,6 +69,8 @@ def load_ui():
             value = values.get(key)
             if type(value) in (float, int) and math.isfinite(value):
                 defaults[key] = max(low, min(high, float(value)))
+        if type(values.get('toolbar')) is bool:
+            defaults['toolbar'] = values['toolbar']
     except (OSError, ValueError, AttributeError):
         pass
     return defaults
@@ -119,8 +121,8 @@ def toolbar_top(dimensions, ratio=None):
 def toolbar_bounds(dimensions, ratio=None):
     """Attach a fixed-height strip to the displayed image, not its letterbox."""
     w, h = dimensions.get('w', 0), dimensions.get('h', 0)
-    if w <= 0 or h <= 0:
-        return None
+    if w <= 0 or h <= 0 or toolbar_ratio_for(h) == 0:
+        return None  # A hidden toolbar must not appear in a resize letterbox.
     left = max(0, dimensions.get('ml', 0))
     right = min(w, w - dimensions.get('mr', 0))
     top = min(h, toolbar_top(dimensions, ratio))
