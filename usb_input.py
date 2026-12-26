@@ -20,6 +20,7 @@ from pymobiledevice3.remote.core_device.hid_service import (
 )
 from pymobiledevice3.remote.core_device.vnc_server import ASCII_TO_HID
 from pymobiledevice3.remote.core_device.pasteboard_service import PasteboardService
+from edge_gesture import BottomSwipe
 from orientation import (
     TOOLBAR_HEIGHT_PX, TOOLBAR_RATIO, MAX_TOOLBAR_RATIO, displayed_landscape,
     hid_from_displayed, scroll_hid_delta,
@@ -187,6 +188,7 @@ class InputBridge:
         self.mouse = {}
         self.dimensions = {}
         self.contact = None
+        self.bottom_swipe = None
         self.held = {}
         self.reported_keys = set()
         self.gesture_task = None
@@ -326,11 +328,43 @@ class InputBridge:
                     await asyncio.wait_for(self.report_keys(set()), 1)
             self.gesture_task = None
 
+    async def ensure_indigo(self):
+        if self.indigo is None:
+            self.indigo = IndigoHIDService(self.rsd)
+            await self.indigo.connect()
+
+    async def move_bottom_swipe(self):
+        swipe = self.bottom_swipe
+        if not swipe.track(touch_position(self.mouse, self.dimensions, clamp=True)):
+            return
+        if swipe.active:
+            await swipe.move()
+        elif self.visual_rotate or displayed_landscape(self.buffer_w, self.buffer_h, 0):
+            # The displayed bottom is another edge of a turned phone.
+            self.bottom_swipe = None
+            self.gesture_task = asyncio.create_task(self.home_button())
+        else:
+            await self.ensure_indigo()
+            await swipe.begin(self.indigo)
+
+    async def finish_bottom_swipe(self):
+        """Lift the swipe, or send the click that it turned out to be."""
+        swipe, self.bottom_swipe = self.bottom_swipe, None
+        if swipe.active:
+            await swipe.end()
+            return
+        pos = touch_position(self.mouse, self.dimensions, rotate=self.visual_rotate)
+        if pos is not None:
+            await self.ensure_hid()
+            self.contact = pos
+            await self.hid.send_touchscreen(TOUCHSCREEN_STATE_CONTACT, *pos)
+            await asyncio.sleep(.05)
+            self.contact = None
+            await self.hid.send_touchscreen(TOUCHSCREEN_STATE_RELEASE, *pos)
+
     async def home_button(self):
         try:
-            if self.indigo is None:
-                self.indigo = IndigoHIDService(self.rsd)
-                await self.indigo.connect()
+            await self.ensure_indigo()
             self.home_down = True
             await self.indigo.send_button(0x0C, 0x40, HID_BUTTON_STATE_DOWN)
             await asyncio.sleep(.06)
@@ -430,6 +464,10 @@ class InputBridge:
                 await task
         self.scrolling = False
         self.held.clear()
+        if self.bottom_swipe is not None:
+            swipe, self.bottom_swipe = self.bottom_swipe, None
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(swipe.end(), 1)
         if self.hid is not None:
             if self.contact is not None:
                 pos, self.contact = self.contact, None
@@ -745,11 +783,18 @@ class InputBridge:
                     task = self.home_button() if button == 'home' else self.search_button()
                     self.gesture_task = asyncio.create_task(task)
                     return
+                if action == 'd':
+                    self.bottom_swipe = BottomSwipe.at(touch_position(self.mouse, self.dimensions))
+                    if self.bottom_swipe is not None:
+                        return
                 pos = touch_position(self.mouse, self.dimensions, rotate=self.visual_rotate)
                 if pos is not None:
                     await self.ensure_hid()
                     self.contact = pos
                     await self.hid.send_touchscreen(TOUCHSCREEN_STATE_CONTACT, *pos)
+            if action == 'u' and self.bottom_swipe is not None:
+                await self.finish_bottom_swipe()
+                return
             if action in ('u', 'p') and self.contact is not None:
                 pos, self.contact = self.contact, None
                 await self.hid.send_touchscreen(TOUCHSCREEN_STATE_RELEASE, *pos)
@@ -869,6 +914,14 @@ class InputBridge:
                         self.mouse = value or {}
                         if self.scrolling and not self.mouse.get('hover'):
                             await self.release()
+                        if self.bottom_swipe is not None:
+                            if not self.mouse.get('hover'):
+                                await self.release()
+                            elif self.focused and self.enabled:
+                                try:
+                                    await self.move_bottom_swipe()
+                                except Exception as error:
+                                    await self.input_failed(error)
                         if self.contact is not None and self.gesture_task is None:
                             if not self.mouse.get('hover'):
                                 await self.release()

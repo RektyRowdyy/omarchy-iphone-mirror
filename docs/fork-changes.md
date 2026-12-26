@@ -10,6 +10,7 @@ Based on upstream v0.1.4. Tested on x86-64 Omarchy (Intel and NVIDIA graphics) w
 ## Interface
 
 - **Optional toolbar** (`orientation.py`, `usb_input.py`): `{"toolbar": false}` in `~/.config/iphone-mirror/ui.json` hides the Home and Search buttons. Restart the mirror after a change.
+- **Swipe up for Home** (`edge_gesture.py`, `usb_input.py`): drag up from the bottom 4% of the picture to go Home, or drag up and hold for the app switcher. The swipe is sent as a CoreDevice digitizer event marked as starting at the bottom edge, because iOS ignores plain touches for system gestures. A click there is still a tap. In landscape, the drag presses the Home button instead.
 - **Startup spinner** (`spinner.py`, `mirror.py`, `cli.py`): replaces the progress text. Errors and Retry stay as text.
 - **Window identity**: the app ID is `iphone-mirror` instead of `mpv`.
 - **Launcher icon**: the desktop entry uses the icon name `iphonemirror`. The artwork is not in this repository. Install your own as `~/.local/share/icons/hicolor/256x256/apps/iphonemirror.png`.
