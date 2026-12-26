@@ -10,7 +10,6 @@ import queue
 import shutil
 import signal
 import subprocess
-import sys
 import threading
 import time
 import uuid
@@ -674,12 +673,6 @@ def main():
         args.serial = request.get('serial')
         if args.serial is not None and not isinstance(args.serial,str):
             parser.error('Invalid saved device identifier')
-    if shutil.which('systemctl'):
-        legacy = subprocess.run(['systemctl', '--user', 'is-active', '--quiet', 'iphone-usb-mirror.service'],
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=3)
-        if legacy.returncode == 0:
-            print('Close the experimental iphone-usb-mirror viewer before starting this application.', file=sys.stderr)
-            return 1
     os.umask(0o077)
     logging.basicConfig(level=logging.WARNING, format='%(name)s: %(message)s')
     runtime = Runtime()

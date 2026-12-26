@@ -89,12 +89,10 @@ if ! systemctl --user show-environment >/dev/null 2>&1; then
   printf '%s\n' 'iphone-mirror: sign in to an Omarchy desktop session, then run the installer again' >&2
   exit 1
 fi
-for service in iphone-mirror.service iphone-usb-mirror.service; do
-  if systemctl --user is-active --quiet "$service"; then
-    printf 'iphone-mirror: stop the active service before installation: %s\n' "$service" >&2
-    exit 1
-  fi
-done
+if systemctl --user is-active --quiet iphone-mirror.service; then
+  printf '%s\n' 'iphone-mirror: close the running mirror before installation: iphone-mirror stop' >&2
+  exit 1
+fi
 python3 "$helper" check-lock
 
 printf '%s\n' 'Computer checks passed.'

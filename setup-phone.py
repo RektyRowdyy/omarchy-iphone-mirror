@@ -203,10 +203,7 @@ def prepare():
     print('images or reset pairing without checking the reported error first.')
 
 
-def main(argv=None):
-    if argv:
-        from phone_setup_agent import run_command as agent_main
-        return agent_main(argv)
+def main():
     if not sys.stdin.isatty():
         print('Phone setup requires an interactive terminal. No phone changes were made.', file=sys.stderr)
         return 1
@@ -228,11 +225,10 @@ def main(argv=None):
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 raise RuntimeError('Close the mirror before preparing the phone.') from None
-            for service in ('iphone-mirror.service', 'iphone-usb-mirror.service'):
-                result = subprocess.run(['systemctl', '--user', 'is-active', '--quiet', service],
-                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                if result.returncode not in (3, 4):
-                    raise RuntimeError('Close the mirror and check the user service before setup.')
+            result = subprocess.run(['systemctl', '--user', 'is-active', '--quiet', 'iphone-mirror.service'],
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if result.returncode not in (3, 4):
+                raise RuntimeError('Close the mirror and check the user service before setup.')
             prepare()
         return 0
     except RuntimeError as error:
@@ -245,4 +241,4 @@ def main(argv=None):
 
 
 if __name__ == '__main__':
-    raise SystemExit(main(sys.argv[1:]))
+    raise SystemExit(main())

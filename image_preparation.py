@@ -186,21 +186,6 @@ async def prepared_wifi_tunnel(serial, on_missing, on_check, on_connect,
         await _close_preparation_tunnel(tunnel)
 
 
-async def ensure_wifi_image(serial, on_missing):
-    """Close the preparation tunnel so capture can rediscover mounted services."""
-    from connection import get_tunnel
-    tunnel = get_tunnel('wifi', serial)
-    rsd = await tunnel.__aenter__()
-    try:
-        result = await _ensure_image(rsd, on_missing)
-    except BaseException as error:
-        await _close_preparation_tunnel(tunnel, error)
-        raise
-    else:
-        await _close_preparation_tunnel(tunnel)
-        return result
-
-
 async def ensure_usb_image(serial, on_missing):
     """Use trusted USB without pairing or downloading an image."""
     client = await create_using_usbmux(serial=serial, autopair=False, connection_type='USB')

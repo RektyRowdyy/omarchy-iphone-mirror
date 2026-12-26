@@ -54,7 +54,6 @@ printf 'systemctl %s\n' "$*" >> "$MOCK_LOG"
 case "$*" in
   '--user show-environment') [ "${BUS_DOWN:-0}" != 1 ] ;;
   '--user is-active --quiet iphone-mirror.service') [ "${ACTIVE_CURRENT:-0}" = 1 ] && exit 0; exit 3 ;;
-  '--user is-active --quiet iphone-usb-mirror.service') [ "${ACTIVE_LEGACY:-0}" = 1 ] && exit 0; exit 3 ;;
   '--user stop iphone-mirror.service') [ "${STOP_FAIL:-0}" != 1 ] ;;
   '--user daemon-reload') [ "${RELOAD_FAIL:-0}" != 1 ] ;;
   *) exit 0 ;;
@@ -214,7 +213,7 @@ esac
         self.assertFalse(any(path.exists() for path in self.owned().values()))
 
     def test_bus_and_active_service_fail_before_install(self):
-        for setting in ("BUS_DOWN", "ACTIVE_CURRENT", "ACTIVE_LEGACY"):
+        for setting in ("BUS_DOWN", "ACTIVE_CURRENT"):
             with self.subTest(setting=setting):
                 result = self.run_script(env=self.env | {setting: "1"})
                 self.assertNotEqual(result.returncode, 0)
@@ -239,7 +238,6 @@ esac
         self.assertEqual(self.run_script().returncode, 0)
         keep = [
             self.config / "iphone-mirror/ui.json",
-            self.config / "systemd/user/iphone-usb-mirror.service",
             self.data / "applications/iphone-bluetooth.desktop",
             self.data / "omarchy/plugins/iphone/status.txt",
         ]
@@ -252,8 +250,6 @@ esac
         self.assertTrue(all(path.read_text() == "keep" for path in keep))
         second = self.run_script("uninstall.sh")
         self.assertEqual(second.returncode, 0, second.stderr)
-        log = self.log.read_text()
-        self.assertNotIn("stop iphone-usb-mirror", log)
 
     def test_uninstall_refuses_symlink_parent(self):
         real = self.base / "real-data"

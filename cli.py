@@ -19,7 +19,6 @@ from typing import Any
 from spinner import STEP_SECONDS, spinner_command
 
 SERVICE = "iphone-mirror.service"
-LEGACY_SERVICE = "iphone-usb-mirror.service"
 STOP_TIMEOUT = 25.0
 CLOSING_TIMEOUT = 60.0
 
@@ -282,10 +281,6 @@ def closing_window():
 
 
 def start(connection=None, serial=None) -> None:
-    if service_is_active(LEGACY_SERVICE):
-        raise CliError(
-            "iphone-usb-mirror.service is active; close the experiment first to avoid a second stream"
-        )
     if service_is_active():
         state=_read_state() or {}
         if ((connection is not None and connection not in ('auto',state.get('connection'),state.get('requested_connection')))

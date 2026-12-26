@@ -22,7 +22,7 @@ OWNED_NAMES = (
     "desktop_wifi",
     "desktop_auto",
 )
-APP_FILES = ("mirror.py", "usb_input.py", "orientation.py", "spinner.py", "edge_gesture.py", "lifecycle.py", "connection.py", "image_preparation.py", "cli.py", "requirements.txt", "LICENSE", "THIRD_PARTY_NOTICES.md", "setup-phone.py", "phone_setup_agent.py")
+APP_FILES = ("mirror.py", "usb_input.py", "orientation.py", "spinner.py", "edge_gesture.py", "lifecycle.py", "connection.py", "image_preparation.py", "cli.py", "requirements.txt", "LICENSE", "THIRD_PARTY_NOTICES.md", "setup-phone.py")
 
 
 def fail(message: str) -> "NoReturn":
@@ -140,12 +140,11 @@ def application_guard():
 
 
 def require_stopped():
-    for name in ('iphone-mirror.service', 'iphone-usb-mirror.service'):
-        result = subprocess.run(['systemctl', '--user', 'is-active', '--quiet', name])
-        if result.returncode == 0:
-            fail('stop the active mirror before installation or removal')
-        if result.returncode not in (3, 4):
-            fail('cannot confirm mirror service state; no files were replaced')
+    result = subprocess.run(['systemctl', '--user', 'is-active', '--quiet', 'iphone-mirror.service'])
+    if result.returncode == 0:
+        fail('stop the active mirror before installation or removal')
+    if result.returncode not in (3, 4):
+        fail('cannot confirm mirror service state; no files were replaced')
 
 
 def systemd_arg(value: str) -> str:

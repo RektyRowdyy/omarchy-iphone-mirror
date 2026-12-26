@@ -20,7 +20,6 @@ if ! systemctl --user show-environment >/dev/null 2>&1; then
   printf '%s\n' 'iphone-mirror: the systemd user manager is not reachable; no files were removed' >&2
   exit 1
 fi
-# Stop only the current service. The legacy service is not owned by this installer.
 unit_path=${XDG_CONFIG_HOME:-"$HOME/.config"}/systemd/user/iphone-mirror.service
 if [[ -e $unit_path ]] || systemctl --user is-active --quiet iphone-mirror.service; then
   if ! systemctl --user stop iphone-mirror.service; then

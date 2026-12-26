@@ -437,42 +437,32 @@ class WifiImageTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_wifi_operation_error_survives_close_error(self):
         tunnel = AsyncMock()
+        tunnel.__aenter__.return_value.peer_info = {'Services': {}}
         tunnel.__aexit__.side_effect = OSError('close failed')
         failure = image.ImagePreparationError('cached-developer-image-invalid')
         with patch('connection.get_tunnel', return_value=tunnel), \
              patch.object(image, '_ensure_image', AsyncMock(side_effect=failure)):
             with self.assertRaises(image.ImagePreparationError) as caught:
-                await image.ensure_wifi_image('device', AsyncMock())
+                async with image.prepared_wifi_tunnel('device', AsyncMock(), AsyncMock(), AsyncMock(), 5, 5):
+                    self.fail('The tunnel must not open without an image.')
         self.assertIs(caught.exception, failure)
 
     async def test_existing_wifi_image_is_not_replaced(self):
-        from contextlib import asynccontextmanager
         rsd=Mock()
-        closed=[]
-        @asynccontextmanager
-        async def tunnel(mode, serial):
-            self.assertEqual((mode, serial), ('wifi', 'device'))
-            try:
-                yield rsd
-            finally:
-                closed.append(True)
         check=AsyncMock()
         check.__aenter__.return_value=check
         check.copy_devices.return_value=[{'PersonalizedImageVersionInfo':
                                          {'ProductBuildVersion': 'other-build'}}]
         on_missing=AsyncMock()
-        with patch('connection.get_tunnel', side_effect=tunnel), \
-             patch.object(image, 'create_using_usbmux') as usb, \
+        with patch.object(image, 'create_using_usbmux') as usb, \
              patch.object(image, 'MobileImageMounterService', return_value=check), \
              patch.object(image, 'PersonalizedImageMounter') as mount:
-            self.assertFalse(await image.ensure_wifi_image('device', on_missing))
-        self.assertEqual(closed, [True])
+            self.assertFalse(await image._ensure_image(rsd, on_missing))
         on_missing.assert_not_awaited()
         mount.assert_not_called()
         usb.assert_not_called()
 
     async def test_missing_wifi_image_uses_verified_cache_and_checks_mount_result(self):
-        from contextlib import asynccontextmanager
         for result in ('verified', 'unverified', 'missing-cache', 'corrupt-cache'):
             with self.subTest(result=result), tempfile.TemporaryDirectory() as root:
                 directory=Path(root)/'Xcode_iOS_DDI_Personalized'
@@ -487,14 +477,6 @@ class WifiImageTests(unittest.IsolatedAsyncioTestCase):
                             'LoadableTrustCache': {'Digest': hashlib.sha384(b'trust').digest()},
                         }}]}))
                 rsd=Mock()
-                closed=[]
-                @asynccontextmanager
-                async def tunnel(mode, serial):
-                    self.assertEqual((mode, serial), ('wifi', 'device'))
-                    try:
-                        yield rsd
-                    finally:
-                        closed.append(True)
                 check=AsyncMock()
                 check.__aenter__.return_value=check
                 check.copy_devices.side_effect=[[], ([{'PersonalizedImageVersionInfo':
@@ -509,21 +491,19 @@ class WifiImageTests(unittest.IsolatedAsyncioTestCase):
                 def mounter(client):
                     self.assertIs(client, rsd)
                     return mount
-                with patch('connection.get_tunnel', side_effect=tunnel), \
-                     patch.object(image, 'create_using_usbmux') as usb, \
+                with patch.object(image, 'create_using_usbmux') as usb, \
                      patch.object(image, 'get_home_folder', return_value=Path(root)), \
                      patch.object(image, 'MobileImageMounterService', return_value=check), \
                      patch.object(image, 'PersonalizedImageMounter', side_effect=mounter):
                     if result == 'verified':
-                        self.assertTrue(await image.ensure_wifi_image('device', on_missing))
+                        self.assertTrue(await image._ensure_image(rsd, on_missing))
                     else:
                         code={'unverified': 'developer-image-mount-unverified',
                               'missing-cache': 'cached-developer-image-missing',
                               'corrupt-cache': 'cached-developer-image-invalid'}[result]
                         with self.assertRaisesRegex(image.ImagePreparationError, code):
-                            await image.ensure_wifi_image('device', on_missing)
+                            await image._ensure_image(rsd, on_missing)
                 self.assertEqual(uploaded, [(b'image', b'trust')] if result in ('verified', 'unverified') else [])
-                self.assertEqual(closed, [True])
                 on_missing.assert_awaited_once()
                 usb.assert_not_called()
 

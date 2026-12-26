@@ -7,7 +7,6 @@ serve-web viewer after converting negative CSS angles (``-90`` -> ``270``).
 TOOLBAR_RATIO = 0.08
 TOOLBAR_HEIGHT_PX = 68
 MAX_TOOLBAR_RATIO = 0.22
-PORTRAIT_GEOMETRY = '400x870'
 
 # SpringBoard getInterfaceOrientation integers, with MPV clockwise degrees.
 # A real-phone landscape session reported orientation 3 with video-rotate 90
