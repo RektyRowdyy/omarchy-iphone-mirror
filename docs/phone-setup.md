@@ -2,7 +2,7 @@
 
 Install the application first. Phone preparation is separate from installation. These steps can change trust, developer access, and the mounted developer image. The installer does not perform them automatically. With a trusted USB phone or a phone with saved Wi-Fi pairing, the viewer can mount a matching image that is already cached locally if no image is mounted. Unlock the phone and keep it reachable on the local network for Wi-Fi preparation. It never pairs, downloads or replaces an image automatically.
 
-Only the combination in the README has been tested. This is not a promise that other iOS versions or developer images provide the required display service.
+The README lists the tested phone and iOS version. This is not a promise that other iOS versions or developer images provide the required display service.
 
 ## 1. Connect and trust
 
