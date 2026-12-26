@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from pymobiledevice3.exceptions import ConnectionFailedToUsbmuxdError, PyMobileDevice3Exception
 from pymobiledevice3.remote import userspace_tunnel as ut
+from pymobiledevice3.remote.remotexpc import ROOT_CHANNEL, RemoteXPCConnection
 from pymobiledevice3.remote.tunnel_service import (
     browse_remotepairing, iter_remote_paired_identifiers,
     RemotePairingTunnelService,
@@ -138,6 +139,25 @@ class WifiTunnel(ut.UserspaceRsdTunnel):
         finally:
             ut._create_no_root_tunnel_provider = original
 
+def use_odd_message_ids():
+    """Number RemoteXPC requests as iOS expects: odd, except the handshake (0).
+
+    iOS 27.3 aborts dtuhidd when a request that wants a reply has an even id.
+    The pinned library counts 0, 1, 2; pymobiledevice3 11.24.0 fixed this.
+    """
+    original = RemoteXPCConnection.send_request
+    if getattr(original, 'odd_message_ids', False):
+        return
+
+    async def send_request(self, *args, **kwargs):
+        if self.next_message_id[ROOT_CHANNEL]:
+            self.next_message_id[ROOT_CHANNEL] |= 1
+        return await original(self, *args, **kwargs)
+
+    send_request.odd_message_ids = True
+    RemoteXPCConnection.send_request = send_request
+
 def get_tunnel(mode,serial):
+    use_odd_message_ids()
     cls = WifiTunnel if mode=='wifi' else ut.UserspaceRsdTunnel
     return cls(serial=serial,autopair=False,remotepairing_fallback=False)
